@@ -49,7 +49,6 @@ export default function Dashboard() {
     <>
       <PageHead title="Tableau de bord" sub={`Vue d’ensemble de l’activité — ${monthLabel()}${app.site ? ' · ' + app.siteName(+app.site) : ''}`}
         actions={app.can('orders.write') && <Button variant="primary" icon={Plus} onClick={() => navigate('/commandes/nouvelle')}>Nouvelle commande</Button>} />
-      {d.account_requests > 0 && <p className="alert alert-info"><span>{d.account_requests === 1 ? 'Une demande de compte attend' : `${d.account_requests} demandes de compte attendent`} votre validation.</span> <Link to="/parametres?section=users">Voir les demandes</Link></p>}
       {d.report && Date.now() - new Date(d.report.generated_at) < 4 * 86400000 && (
         <p className="alert alert-info"><span>Le rapport d’activités de la semaine du {dfr(d.report.period_from)} au {dfr(d.report.period_to)} est prêt.</span> <Link to={`/rapports/${d.report.id}`}>Lire le rapport</Link></p>
       )}

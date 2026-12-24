@@ -23,7 +23,6 @@ export default route({
     const recent = await q(`SELECT o.id, o.number, c.name AS client_name, o.service_type, o.format, o.quantity, o.due_date, o.status, o.priority, ob.total_ttc
       FROM orders o JOIN clients c ON c.id=o.client_id JOIN order_balances ob ON ob.id=o.id WHERE o.status <> 'brouillon' AND ${sfR} ORDER BY o.created_at DESC LIMIT 6`, pr);
     const out = { orders, stock: { low_count: lowCount.n, low }, recent: money ? recent : recent.map(({ total_ttc, ...r }) => r) };
-    if (can(user, 'settings')) out.account_requests = await one('SELECT count(*)::int AS n FROM account_requests').then((r) => r.n).catch(() => 0);
     if (can(user, 'reports')) {
       await ensureWeekly().catch((e) => console.error('[rapport]', e.message));
       out.report = await one('SELECT id, period_from, period_to, generated_at FROM reports ORDER BY period_to DESC LIMIT 1');

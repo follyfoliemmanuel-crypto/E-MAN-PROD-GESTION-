@@ -47,8 +47,11 @@ Un utilisateur peut être limité à **un site** (il ne voit alors que les donn�
 
 ## Comptes
 
-- Page d'accueil : **Se connecter** ou **Créer un compte** (adresse directe : `/creer-un-compte`).
-- Une demande de compte ne donne aucun accès. Le gérant la valide ou la refuse dans **Paramètres › Utilisateurs & rôles**, en choisissant le rôle et le site.
+Site privé, sans inscription libre. La page d'accueil a deux onglets :
+- **Se connecter** : pour les personnes qui ont déjà un compte.
+- **Installation** : crée un compte gérant, le premier ou un suivant. Le code `SETUP_CODE` est toujours demandé en ligne. Ne le donnez qu'à un futur gérant ; changez-le dans Vercel (puis redéployez) s'il a circulé, ou supprimez-le pour fermer l'installation.
+
+Les autres membres (accueil, atelier, facturation) sont ajoutés par un gérant dans **Paramètres › Utilisateurs & rôles**.
 
 ## Classeurs Excel
 

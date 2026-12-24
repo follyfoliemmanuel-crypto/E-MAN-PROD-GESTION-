@@ -86,13 +86,12 @@ export async function loginAllowed(req, email) {
     FROM login_attempts WHERE at > now() - interval '15 minutes' AND key IN ($1,$2)`, ['e:' + email.toLowerCase(), 'i:' + ip]);
   return Number(r.by_email) < 8 && Number(r.by_ip) < 30;
 }
-// Demandes de compte : 10 par heure et par adresse IP.
-export async function signupAllowed(req) {
-  const key = 's:' + clientIp(req);
-  const r = await one(`SELECT count(*)::int AS n FROM login_attempts WHERE key=$1 AND at > now() - interval '1 hour'`, [key]);
-  if (r.n >= 10) return false;
-  await q('INSERT INTO login_attempts (key, ok) VALUES ($1, true)', [key]); return true;
+// Code d'installation : 10 erreurs par heure et par adresse IP, 40 au total.
+export async function setupAllowed(req) {
+  const r = await one(`SELECT count(*) FILTER (WHERE key=$1)::int AS mine, count(*) FILTER (WHERE key='k:tous')::int AS n FROM login_attempts WHERE key IN ($1,'k:tous') AND at > now() - interval '1 hour'`, ['k:' + clientIp(req)]);
+  return r.mine < 10 && r.n < 40;
 }
+export const setupFailed = (req) => q(`INSERT INTO login_attempts (key, ok) VALUES ($1,false),('k:tous',false)`, ['k:' + clientIp(req)]);
 export async function recordLogin(req, email, ok) {
   const ip = clientIp(req);
   await q(`INSERT INTO login_attempts (key, ok) VALUES ($1,$3),($2,$3)`, ['e:' + email.toLowerCase(), 'i:' + ip, ok]);
@@ -105,10 +104,7 @@ export async function recordLogin(req, email, ok) {
 export async function login(req, res, email, password) {
   if (!(await loginAllowed(req, email))) throw new HttpError(429, 'Trop de tentatives. Réessayez dans 15 minutes.');
   const u = await one('SELECT id, password_hash, active FROM users WHERE lower(email) = lower($1)', [email]);
-  // Compte demandé mais pas encore validé : on ne le dit qu'à la personne qui connaît le mot de passe.
-  const wait = u ? null : await one('SELECT password_hash FROM account_requests WHERE lower(email) = lower($1)', [email]).catch(() => null);
-  const ok = await verifyPassword(password, u ? u.password_hash : wait ? wait.password_hash : DUMMY);
-  if (wait && ok) { await recordLogin(req, email, true); throw forbidden('Votre compte attend la validation du gérant. Réessayez après son accord.'); }
+  const ok = await verifyPassword(password, u ? u.password_hash : DUMMY);
   if (!u || !ok || !u.active) {
     await recordLogin(req, email, false);
     throw new HttpError(401, 'E-mail ou mot de passe incorrect.');

@@ -369,6 +369,7 @@ SELECT o.id, o.site_id, o.client_id,
 INSERT INTO schema_migrations (name) VALUES ('003_rapports_performance.sql') ON CONFLICT DO NOTHING;
 
 -- ===== 004_demandes_compte.sql =====
+-- Table plus utilisée depuis la version 1.4 (site privé, sans inscription libre). Conservée pour ne rien supprimer.
 -- Demandes de compte faites depuis la page de connexion. Aucun accès tant que le gérant n'a pas validé :
 -- la ligne « users » n'est créée qu'à la validation, avec le rôle et le site choisis par le gérant.
 CREATE TABLE IF NOT EXISTS account_requests (

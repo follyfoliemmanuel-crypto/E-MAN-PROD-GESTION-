@@ -23,9 +23,7 @@ export default route({
     const sites = await q('SELECT id, code, name, address, phone, active FROM sites ORDER BY id');
     const users = await q(`SELECT u.id, u.email, u.name, u.role, u.site_id, s.name AS site_name, u.active, u.last_login_at, u.must_change_password
       FROM users u LEFT JOIN sites s ON s.id=u.site_id ORDER BY u.active DESC, lower(u.name)`);
-    const requests = await q('SELECT r.id, r.name, r.email, r.phone, r.site_id, s.name AS site_name, r.created_at FROM account_requests r LEFT JOIN sites s ON s.id=r.site_id ORDER BY r.created_at')
-      .catch((e) => { if (e.code === '42P01') return []; throw e; }); // mise à jour 004 pas encore exécutée
-    return { company, billing, sites, users, roles: ROLES, requests };
+    return { company, billing, sites, users, roles: ROLES };
   },
   'POST company': async ({ user, body }) => {
     need(user, 'settings');
@@ -64,27 +62,6 @@ export default route({
     await audit(null, user, 'create', 'user', r.id, { role: b.role, site_id: b.site_id || null });
     // Le mot de passe provisoire n'est montré qu'une fois, au gérant qui crée le compte.
     return { id: r.id, temp_password: pw };
-  },
-  'POST request_approve': async ({ user, body }) => {
-    need(user, 'settings');
-    const b = z.object({ id: z.coerce.number().int(), role: z.enum(Object.keys(ROLES)), site_id: z.coerce.number().int().positive().nullable().optional() }).parse(body);
-    return tx(async (c) => {
-      const r = await c.one('SELECT * FROM account_requests WHERE id=$1 FOR UPDATE', [b.id]);
-      if (!r) throw notFound('Cette demande a déjà été traitée.');
-      if (b.site_id && !(await c.one('SELECT 1 FROM sites WHERE id=$1', [b.site_id]))) throw bad('Site introuvable.');
-      const site = b.role === 'gerant' ? null : (b.site_id || null);
-      const u = await c.one('INSERT INTO users (email, name, role, site_id, password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id', [r.email, r.name, b.role, site, r.password_hash]);
-      await c.q('DELETE FROM account_requests WHERE id=$1', [r.id]);
-      await audit(c, user, 'approve', 'user', u.id, { role: b.role, site_id: site });
-      return { id: u.id };
-    });
-  },
-  'POST request_refuse': async ({ user, body }) => {
-    need(user, 'settings');
-    const r = await one('DELETE FROM account_requests WHERE id=$1 RETURNING email', [z.coerce.number().int().parse(body.id)]);
-    if (!r) throw notFound('Cette demande a déjà été traitée.');
-    await audit(null, user, 'refuse', 'account_request', body.id, { email: r.email });
-    return { ok: true };
   },
   'POST user_update': async ({ user, body }) => {
     need(user, 'settings');

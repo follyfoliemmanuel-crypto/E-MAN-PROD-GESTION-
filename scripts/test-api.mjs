@@ -61,7 +61,6 @@ await t('installation → gérant connecté', async () => {
   siege = d.sites.find((s) => s.code === 'siege').id; annexe = d.sites.find((s) => s.code === 'annexe').id;
   assert.ok(!G.cookie.includes('Secure') ); // cookie lu côté test
 });
-await t('deuxième installation impossible', async () => { ok(await agent().post('auth', 'setup', { code: SETUP, name: 'Pirate', email: 'x@y.tg', password: 'MotDePasse123' }), 409); });
 await t('écriture sans en-tête anti-CSRF refusée', async () => { ok(await G.post('clients', 'create', { name: 'Test' }, { noCsrf: true }), 403); });
 await t('écriture depuis une autre origine refusée', async () => { ok(await G.post('clients', 'create', { name: 'Test' }, { headers: { origin: 'https://pirate.example' } }), 403); });
 await t('sans session → 401', async () => { ok(await agent().get('clients', 'list'), 401); });
@@ -355,31 +354,19 @@ await t('tâche planifiée : refusée sans le secret', async () => {
   assert.equal(await call({}), 403); assert.equal(await call({ authorization: 'Bearer ' }), 403); process.env.CRON_SECRET = 'secret-de-test-assez-long'; assert.equal(await call({ authorization: 'Bearer faux' }), 403); assert.equal(await call({ authorization: 'Bearer secret-de-test-assez-long' }), 200);
 });
 
-console.log('Création de compte');
-await t('demande → aucun accès → validation par le gérant → connexion', async () => {
-  const N = agent(), body = { name: 'Kossi Nouveau', email: 'kossi@emanprod.tg', phone: '90 00 00 01', site_id: annexe, password: 'MotKossi2026', role: 'gerant', active: true };
-  ok(await N.post('auth', 'signup', { ...body, password: 'court' }), 400); ok(await N.post('auth', 'signup', body)); assert.equal(N.cookie, '');
-  assert.equal(ok(await N.post('auth', 'login', { email: body.email, password: 'MauvaisMot1' }), 401).error, 'E-mail ou mot de passe incorrect.');
-  assert.match(ok(await N.post('auth', 'login', { email: 'KOSSI@emanprod.tg', password: body.password }), 403).error, /validation du gérant/); ok(await N.get('orders', 'list'), 401);
-  ok(await N.post('auth', 'signup', { ...body, email: 'Kossi@EmanProd.tg', password: 'AutreMot2026' })); // 2e demande : la première n'est pas écrasée
-  ok(await N.post('settings', 'request_approve', { id: 1, role: 'gerant' }), 401);
-  assert.equal(ok(await G.get('dashboard', 'summary')).account_requests, 1);
-  const r = ok(await G.get('settings', 'all')).requests; assert.equal(r.length, 1); assert.equal(r[0].password_hash, undefined); assert.equal(r[0].site_id, annexe);
-  const both = await Promise.all([1, 2].map(() => G.post('settings', 'request_approve', { id: r[0].id, role: 'accueil', site_id: annexe }))); assert.deepEqual(both.map((x) => x.status).sort(), [200, 404]);
-  ok(await N.post('auth', 'login', { email: body.email, password: body.password })); const me = ok(await N.get('auth', 'me')); assert.equal(me.user.role, 'accueil'); assert.equal(me.user.site_id, annexe);
-  ok(await N.post('settings', 'request_refuse', { id: 1 }), 403);
+console.log('Installation d’un autre gérant');
+await t('refusée sans le bon code, acceptée avec, sans toucher au premier gérant', async () => {
+  const N = agent(), body = { name: 'Deuxième Gérant', email: 'gerant2@emanprod.tg', password: 'MotGerant2026' };
+  const me = ok(await N.get('auth', 'me')); assert.equal(me.needsSetup, false); assert.equal(me.setupEnabled, true); assert.equal(me.setupCodeRequired, true);
+  ok(await N.post('auth', 'setup', body), 403); ok(await N.post('auth', 'setup', { ...body, code: 'faux-code-1234' }), 403); assert.equal(N.cookie, '');
+  ok(await N.post('auth', 'setup', { ...body, code: SETUP, email: 'gerant@emanprod.tg' }), 409);
+  ok(await N.post('auth', 'setup', { ...body, code: ` ${SETUP} ` })); assert.equal(ok(await N.get('auth', 'me')).user.role, 'gerant'); ok(await G.get('settings', 'all'));
 });
-await t('e-mail déjà utilisé : même réponse, rien ne change ; refus ; limite de demandes', async () => {
-  const N = agent(); ok(await N.post('auth', 'signup', { name: 'Faux Gérant', email: 'gerant@emanprod.tg', password: 'MotFaux2026x' })); assert.equal(ok(await G.get('settings', 'all')).requests.length, 0);
-  ok(await N.post('auth', 'signup', { name: 'Inconnu', email: 'inconnu@x.tg', password: 'MotInconnu2026' })); const id = ok(await G.get('settings', 'all')).requests[0].id;
-  ok(await G.post('settings', 'request_refuse', { id })); ok(await N.post('auth', 'login', { email: 'inconnu@x.tg', password: 'MotInconnu2026' }), 401);
-  let last; for (let i = 0; i < 10; i++) last = await N.post('auth', 'signup', { name: 'Robot', email: `r${i}@x.tg`, password: 'MotRobot2026' }); assert.equal(last.status, 429);
-});
-await t('site en ligne pas encore mis à jour : la connexion marche quand même', async () => {
-  await getPool().query('ALTER TABLE account_requests RENAME TO tmp_requests');
-  const N = agent(); ok(await N.post('auth', 'login', { email: 'kossi@emanprod.tg', password: 'MotKossi2026' })); ok(await G.get('settings', 'all')); ok(await G.get('dashboard', 'summary'));
-  ok(await agent().post('auth', 'login', { email: 'personne@x.tg', password: 'MotPersonne1' }), 401);
-  await getPool().query('ALTER TABLE tmp_requests RENAME TO account_requests');
+await t('aucune inscription libre', async () => { ok(await agent().post('auth', 'signup', { name: 'Inconnu', email: 'x@x.tg', password: 'MotInconnu2026' }), 404); });
+await t('SETUP_CODE retiré → installation fermée ; trop de mauvais codes → bloquée', async () => {
+  const N = agent(), body = { name: 'Intrus', email: 'intrus@x.tg', password: 'MotIntrus2026', code: 'x' };
+  delete process.env.SETUP_CODE; assert.equal(ok(await N.get('auth', 'me')).setupEnabled, false); ok(await N.post('auth', 'setup', { ...body, code: '' }), 403); process.env.SETUP_CODE = SETUP;
+  let last; for (let i = 0; i < 11; i++) last = await N.post('auth', 'setup', body); assert.equal(last.status, 429); ok(await N.post('auth', 'setup', { ...body, code: SETUP }), 429);
 });
 
 server.close(); await closePool();
