@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Save, KeyRound, Pencil, Copy } from 'lucide-react';
+import { Plus, Save, KeyRound, Pencil, Copy, Check } from 'lucide-react';
 import { api, fcfa, dtfr, initials } from '../lib.js';
 import { useApp, useData, PageHead, Button, Card, Loading, ErrorBox, Field, Modal, Tabs } from '../ui.jsx';
 
@@ -48,6 +48,28 @@ function UserModal({ user, sites, roles, onClose, onDone }) {
   );
 }
 
+function Requests({ data, reload }) {
+  const [open, setOpen] = useState(null); const [role, setRole] = useState('accueil'); const [site, setSite] = useState(''); const [busy, setBusy] = useState(''); const [err, setErr] = useState(null);
+  const run = async (k, action, body) => { setBusy(k); setErr(null); try { await api('settings', action, { body }); setOpen(null); reload(); } catch (x) { setErr(x); } setBusy(''); };
+  return (
+    <Card title="Demandes de compte à valider">
+      <p className="muted small">Validez seulement les personnes que vous connaissez. Elles n’ont aucun accès pour l’instant.</p>
+      {!open && <ErrorBox error={err} />}
+      {data.requests.map((r) => (
+        <div className="export-row" key={r.id}><div><p className="strong">{r.name}</p><p className="muted small">{[r.email, r.phone, r.site_name, `demandé le ${dtfr(r.created_at)}`].filter(Boolean).join(' · ')}</p></div>
+          <Button disabled={!!busy} busy={busy === 'x' + r.id} onClick={() => confirm(`Refuser la demande de ${r.name} ?`) && run('x' + r.id, 'request_refuse', { id: r.id })}>Refuser</Button>
+          <Button variant="primary" icon={Check} disabled={!!busy} onClick={() => { setErr(null); setRole('accueil'); setSite(r.site_id ? String(r.site_id) : ''); setOpen(r); }}>Valider</Button></div>))}
+      {open && <Modal title={`Valider le compte de ${open.name}`} onClose={() => setOpen(null)}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); run('ok', 'request_approve', { id: open.id, role, site_id: site ? Number(site) : null }); }}>
+          <Field label="Rôle" required hint={ROLE_HELP[role]}><select value={role} onChange={(e) => setRole(e.target.value)}>{Object.entries(data.roles).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+          {role !== 'gerant' && <Field label="Site" hint="« Tous les sites » donne accès au siège et à l’annexe."><select value={site} onChange={(e) => setSite(e.target.value)}><option value="">Tous les sites</option>{data.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
+          <ErrorBox error={err} />
+          <div className="row-end"><Button onClick={() => setOpen(null)}>Annuler</Button><Button type="submit" variant="primary" busy={busy === 'ok'}>Donner l’accès</Button></div>
+        </form></Modal>}
+    </Card>
+  );
+}
+
 const ROLE_HELP = {
   gerant: 'Tout, y compris paramètres, utilisateurs et annulation de paiements.',
   facturation: 'Clients, commandes, devis, factures et paiements.',
@@ -57,7 +79,7 @@ const ROLE_HELP = {
 
 export default function Settings() {
   const app = useApp();
-  const [tab, setTab] = useState('company');
+  const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get('section') === 'users' ? 'users' : 'company'));
   const { data, error, loading, reload } = useData(() => api('settings', 'all'), []);
   const [co, setCo] = useState(null); const [bi, setBi] = useState(null); const [userM, setUserM] = useState(null); const [temp, setTemp] = useState(null);
   useEffect(() => { if (data) { setCo(data.company); setBi(data.billing); } }, [data]);
@@ -69,7 +91,7 @@ export default function Settings() {
   return (
     <>
       <PageHead title="Paramètres" sub="Configuration de l’entreprise, de la facturation et des utilisateurs" />
-      <Tabs label="Section" value={tab} onChange={setTab} tabs={[['company', 'Entreprise'], ['billing', 'Facturation & TVA'], ['users', 'Utilisateurs & rôles'], ['sites', 'Sites']]} />
+      <Tabs label="Section" value={tab} onChange={setTab} tabs={[['company', 'Entreprise'], ['billing', 'Facturation & TVA'], ['users', `Utilisateurs & rôles${data.requests?.length ? ` (${data.requests.length})` : ''}`], ['sites', 'Sites']]} />
       {tab === 'company' && <Card title="Identité de l’entreprise">
         <Saver onSave={async () => { await api('settings', 'company', { body: co }); app.reloadSession(); }}>
           <div className="grid-f">
@@ -100,6 +122,7 @@ export default function Settings() {
           <p className="muted small">Aperçu montant : {fcfa(153400)}. Changer un préfixe n’affecte que les prochains numéros.</p>
         </Saver>
       </Card>}
+      {tab === 'users' && data.requests?.length > 0 && <Requests data={data} reload={reload} />}
       {tab === 'users' && <Card title="Équipe & accès" actions={<Button variant="primary" icon={Plus} onClick={() => setUserM({})}>Nouvel utilisateur</Button>} pad={false}>
         <div className="table-wrap"><table>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Site</th><th>Dernière connexion</th><th>Statut</th><th><span className="sr">Actions</span></th></tr></thead>

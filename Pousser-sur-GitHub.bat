@@ -19,7 +19,7 @@ git add -A || goto echec
 git ls-files | findstr /r /x /c:"\.env" /c:"data/.*" /c:"node_modules/.*" >nul && goto secret
 git diff --cached --quiet && goto pousser
 git --no-pager diff --cached --shortstat
-git commit -q -m "E-MAN PROD Gestion 1.2.0" || goto echec
+git commit -q -m "E-MAN PROD Gestion - mise a jour" || goto echec
 :pousser
 git push origin main || goto echec
 echo.

@@ -278,3 +278,8 @@ fieldset { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
 .grid-2.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1000px) { .grid-2.even { grid-template-columns: 1fr; } }
 td.num { white-space: nowrap; }
+
+.login-card .tabs { margin-top: 2px; } .login-card .tabs button { flex: 1 1 auto; padding: 10px 6px; white-space: nowrap; }
+.pw { display: flex; position: relative; } .pw input { flex: 1; padding-right: 48px; } .pw .icon-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); }
+.login-card .pw .icon-btn { width: 40px; }
+.ok-ico { color: var(--green); vertical-align: -4px; }

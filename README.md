@@ -45,6 +45,11 @@ Un utilisateur peut être limité à **un site** (il ne voit alors que les donn�
 - **Rappels de paiement** : message prêt à envoyer par WhatsApp ou e-mail depuis la facture.
 - **Journal** (`audit_log`) de toutes les créations, modifications et annulations.
 
+## Comptes
+
+- Page d'accueil : **Se connecter** ou **Créer un compte** (adresse directe : `/creer-un-compte`).
+- Une demande de compte ne donne aucun accès. Le gérant la valide ou la refuse dans **Paramètres › Utilisateurs & rôles**, en choisissant le rôle et le site.
+
 ## Classeurs Excel
 
 Menu **Classeurs Excel** :

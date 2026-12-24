@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { route, HttpError, bad } from './_lib/http.js';
 import { q, one } from './_lib/db.js';
-import { currentUser, requireUser, login, destroySession, createSession, hashPassword, verifyPassword, passwordProblem, permissionsOf, ROLES } from './_lib/auth.js';
+import { currentUser, requireUser, login, destroySession, createSession, hashPassword, verifyPassword, passwordProblem, permissionsOf, signupAllowed, ROLES } from './_lib/auth.js';
 import { getSettings, audit } from './_lib/common.js';
 
 // Sur votre PC (serveur local, accessible seulement depuis ce PC) le code n'est pas demandé. En ligne, il est obligatoire
@@ -23,7 +23,7 @@ async function sitesFor(user) {
 export default route({
   'GET me': async ({ req, res }) => {
     const user = await currentUser(req, res);
-    if (!user) return { user: null, needsSetup: await needsSetup(), setupEnabled: isLocal() || !!setupCode(), setupCodeRequired: !isLocal() };
+    if (!user) return { user: null, needsSetup: await needsSetup(), setupEnabled: isLocal() || !!setupCode(), setupCodeRequired: !isLocal(), publicSites: await q('SELECT id, name FROM sites WHERE active ORDER BY id') };
     const { company, billing } = await getSettings();
     return { user: { ...user, role_label: ROLES[user.role] }, permissions: permissionsOf(user), sites: await sitesFor(user), company, billing };
   },
@@ -48,6 +48,21 @@ export default route({
     if (!u) throw new HttpError(409, 'L’application est déjà installée.');
     await audit(null, { id: u.id }, 'setup', 'user', u.id);
     await createSession(res, u.id, req);
+    return { ok: true };
+  },
+
+  // Demande de compte. Aucun rôle n'est accepté du navigateur : le gérant le choisit en validant.
+  'POST signup': async ({ req, body }) => {
+    const b = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(200), phone: z.string().trim().max(40).default(''),
+      site_id: z.coerce.number().int().positive().nullable().optional(), password: z.string() }).parse(body);
+    const p = passwordProblem(b.password); if (p) throw bad(p);
+    if (await needsSetup()) throw new HttpError(409, 'Le compte du gérant doit être créé en premier.');
+    if (!(await signupAllowed(req))) throw new HttpError(429, 'Trop de demandes depuis cette connexion. Réessayez dans une heure.');
+    const hash = await hashPassword(b.password);
+    if ((await one('SELECT count(*)::int AS n FROM account_requests')).n >= 100) throw new HttpError(429, 'Trop de demandes en attente. Contactez le gérant.');
+    // Même réponse si l'e-mail est déjà connu : la page ne révèle pas qui a un compte, et rien n'est écrasé.
+    await q(`INSERT INTO account_requests (name, email, phone, site_id, password_hash)
+      SELECT $1,$2,$3,(SELECT id FROM sites WHERE id=$4 AND active),$5 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=lower($2)) ON CONFLICT DO NOTHING`, [b.name, b.email, b.phone, b.site_id ?? null, hash]);
     return { ok: true };
   },
 

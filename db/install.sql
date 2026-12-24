@@ -367,3 +367,19 @@ SELECT o.id, o.site_id, o.client_id,
   CROSS JOIN LATERAL (SELECT COALESCE(sum(amount), 0) AS paid FROM payments WHERE order_id = o.id AND NOT cancelled) p;
 
 INSERT INTO schema_migrations (name) VALUES ('003_rapports_performance.sql') ON CONFLICT DO NOTHING;
+
+-- ===== 004_demandes_compte.sql =====
+-- Demandes de compte faites depuis la page de connexion. Aucun accès tant que le gérant n'a pas validé :
+-- la ligne « users » n'est créée qu'à la validation, avec le rôle et le site choisis par le gérant.
+CREATE TABLE IF NOT EXISTS account_requests (
+  id             serial PRIMARY KEY,
+  name           text NOT NULL,
+  email          text NOT NULL,
+  phone          text NOT NULL DEFAULT '',
+  site_id        integer REFERENCES sites(id),   -- site où la personne travaille (indicatif)
+  password_hash  text NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS account_requests_email_uq ON account_requests (lower(email));
+
+INSERT INTO schema_migrations (name) VALUES ('004_demandes_compte.sql') ON CONFLICT DO NOTHING;

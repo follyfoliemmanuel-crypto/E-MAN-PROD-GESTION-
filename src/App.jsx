@@ -34,7 +34,7 @@ function usePath() {
 function routeFor(path, can) {
   let m;
   const guard = (perm, el) => (can(perm) ? el : <Denied />);
-  if (path === '/') return <Dashboard />;
+  if (path === '/' || path === '/creer-un-compte') return <Dashboard />;
   if (path === '/commandes') return <OrdersList />;
   if (path === '/commandes/nouvelle') return guard('orders.write', <OrderForm key="new" />);
   if ((m = path.match(/^\/commandes\/(\d+)\/modifier$/))) return guard('orders.write', <OrderForm key={m[1]} id={+m[1]} />);
