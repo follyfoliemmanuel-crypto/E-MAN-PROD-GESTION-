@@ -5,7 +5,7 @@ devis & factures (PDF), paiements, stock & matières, paramètres et utilisateur
 Le **siège (Baguida)** et l'**annexe (Agbavi Yésuvito)** sont gérés dans la même base : chaque commande,
 facture, paiement et article de stock est rattaché à un site.
 
-Technique : React + Vite (interface), fonctions Vercel `/api/*` (8 fonctions), PostgreSQL (Neon).
+Technique : React + Vite (interface), fonctions Vercel `/api/*` (11 fonctions), PostgreSQL (Neon).
 
 ## Déployer (Neon + Vercel)
 
@@ -45,23 +45,51 @@ Un utilisateur peut être limité à **un site** (il ne voit alors que les donn�
 - **Rappels de paiement** : message prêt à envoyer par WhatsApp ou e-mail depuis la facture.
 - **Journal** (`audit_log`) de toutes les créations, modifications et annulations.
 
+## Classeurs Excel
+
+Menu **Classeurs Excel** :
+- **Exporter** (gérant, facturation) : commandes, factures, paiements, stock, clients, ou classeur complet avec une feuille Résumé par site. Totaux et soldes sont de vraies formules.
+- **Importer** (gérant) : clients, stock, commandes, 5 000 lignes par import. Les colonnes sont reconnues, une vérification est affichée avant d'enregistrer, et réimporter le même fichier ne crée pas de doublon. Format .xlsx (pas l'ancien .xls).
+- **Calculer** : ouvre n'importe quel classeur pour ses totaux et regroupements, sans rien enregistrer.
+
+## Rapport d'activités du vendredi 20h
+
+Semaine du samedi au vendredi : encaissements, facturation, commandes, sites, équipe, retards, stock. Consultable dans **Rapports d'activités** (gérant), en PDF et en Excel.
+- Sur un PC : créé à 20h si le serveur est ouvert, sinon au prochain démarrage.
+- En ligne : tâche planifiée Vercel (`vercel.json`). Ajoutez la variable `CRON_SECRET` (16 caractères minimum, valeur longue au hasard). Avec l'offre gratuite de Vercel, l'exécution peut tomber n'importe quand entre 20h et 21h.
+- **Recalculer** met à jour un rapport après une correction.
+
+## Garde-fous dans la base
+
+Ces règles sont appliquées par PostgreSQL lui-même, même en cas de bug ou de double clic :
+une seule facture active par commande et par devis ; facture émise, lignes et paiements figés ; stock jamais négatif ; journal en écriture seule.
+
 ## Sécurité
 
 - Mots de passe hachés (scrypt), sessions en base, cookie `HttpOnly; Secure; SameSite=Lax` — rien dans localStorage.
 - Rôle et site lus **en base** à chaque requête ; jamais fournis par le navigateur.
 - Protection CSRF (en-tête obligatoire + contrôle de l'origine), limite de tentatives de connexion, en-têtes de sécurité (CSP, HSTS…).
+- Mot de passe provisoire : aucun accès aux données tant qu'il n'est pas remplacé (contrôlé côté serveur).
 - Changer le rôle d'une personne, la désactiver ou réinitialiser son mot de passe ferme ses sessions.
 
-## Travailler en local
+## Utiliser sur un PC (sans Internet)
 
-```bash
-npm install
-cp .env.example .env        # renseignez DATABASE_URL et SETUP_CODE
-npm run db:migrate          # ou collez db/install.sql dans Neon
-npm run build && npm run dev   # http://localhost:3000
-```
-Pour un compte gérant en ligne de commande : `npm run admin -- "Nom Prénom" email@exemple.tg`.
+Double-cliquez sur `Lancer-serveur.bat` (ou `npm install` puis `npm run dev`), puis ouvrez http://localhost:3000.
+Il n'y a rien à configurer : si `DATABASE_URL` n'est pas remplie, l'application démarre sa **base PostgreSQL intégrée**,
+crée les tables et affiche l'écran de création du compte gérant.
 
-Tests de bout en bout (sur une base **dédiée** dont le nom contient « test », vidée au départ) :
-`DATABASE_URL=postgresql://…/gestion_test npm test`
-"# E-MAN-PROD-GESTION-" 
+- Données : dossier `data/base`. **Ne supprimez pas ce dossier.** Il n'est jamais envoyé sur GitHub.
+- Sauvegardes : `data/sauvegardes`, à chaque démarrage puis toutes les 6 heures (30 gardées). Copiez-les régulièrement sur une clé USB.
+- Sauvegarde à la demande (serveur arrêté) : `npm run db:sauvegarde`
+- Restauration (serveur arrêté) : `npm run db:restaurer -- data/sauvegardes/gestion-….tar.gz` ; l'ancienne base est gardée à côté.
+- Mot de passe du gérant perdu (serveur arrêté) : `npm run admin -- "Nom Prénom" email@exemple.tg`
+- Accessible depuis ce PC uniquement. Pour partager entre le siège et l'annexe, il faut la version en ligne (Neon + Vercel).
+
+Si `DATABASE_URL` est remplie dans `.env`, c'est la base en ligne qui est utilisée ; `npm run db:migrate` la met à jour.
+Les deux bases sont indépendantes : les données de l'une ne passent pas dans l'autre.
+
+## Tests
+
+`npm test` : tests de bout en bout sur une base intégrée jetable.
+`DATABASE_URL=postgresql://…/gestion_test npm test` : les mêmes sur un serveur PostgreSQL (base **dédiée** dont le nom contient « test », vidée au départ).
+"# E-MAN-PROD-GESTION-"
